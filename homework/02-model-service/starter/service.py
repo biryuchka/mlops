@@ -1,5 +1,6 @@
 import argparse
 import base64
+import binascii
 from concurrent import futures
 from contextlib import asynccontextmanager
 
@@ -35,9 +36,9 @@ def health():
 @app.post("/predict")
 def predict_http(request: HttpCaptionInput):
     try:
-        image = base64.b64decode(request.image_base64)
+        image = base64.b64decode(request.image_base64, validate=True)
         value = CaptionInput(image=image, max_new_tokens=request.max_new_tokens)
-    except ValidationError as error:
+    except (binascii.Error, ValidationError) as error:
         raise HTTPException(status_code=422, detail=str(error))
     return app.state.runner.predict(value, protocol="http")
 
