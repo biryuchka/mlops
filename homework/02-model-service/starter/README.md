@@ -87,3 +87,9 @@ FileNotFoundError: Model files missing in /models
 
 ## ИИ
 
+Код сгенерировала с помощью Claude, дальше проверяла сама. Сервисы на FastAPI и распределённые микросервисы с Kafka уже писала, с gRPC знакома по распределённым системам на Go, Docker знаю давно. Поэтому новым тут было в основном то, как gRPC устроен в питоне:
+
+- библиотека `grpcio`: классы генерируются из `.proto` командой `python -m grpc_tools.protoc -Iproto --python_out=. --grpc_python_out=. proto/predict.proto`, в `predict_pb2.py` сообщения, в `predict_pb2_grpc.py` `PredictorStub` для клиента и `PredictorServicer` для сервера, сервер собирается через `grpc.server` с пулом потоков, ошибки отдаются через `context.abort`;
+- разобрала фикс в `/predict`: без `validate=True` и обработки `binascii.Error` битый base64 (например `"abc"`) давал 500 вместо 422, это ловит `test_http_base64_with_bad_padding`;
+- запустила pytest, все тесты проходят;
+- перепроверила, что образ собирается, оба контейнера запускаются, и повторила проверки из шага 3.
