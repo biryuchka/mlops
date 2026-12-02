@@ -1,6 +1,8 @@
 import argparse
 import base64
 import binascii
+import logging
+import time
 from concurrent import futures
 from contextlib import asynccontextmanager
 
@@ -12,11 +14,22 @@ from fastapi import FastAPI, HTTPException
 from model import MAX_IMAGE_BYTES, CaptionInput, ModelRunner
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger("service")
+
 
 class HttpCaptionInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     image_base64: str = Field(min_length=1, max_length=4 * ((MAX_IMAGE_BYTES + 2) // 3))
     max_new_tokens: int | None = Field(default=None, ge=1, le=48)
+
+
+def run(runner, value, protocol):
+    start = time.perf_counter()
+    result = runner.predict(value, protocol=protocol)
+    ms = (time.perf_counter() - start) * 1000
+    log.info("%s request_id=%s tokens=%s %.0fms", protocol, result["request_id"], value.max_new_tokens, ms)
+    return result
 
 
 @asynccontextmanager
@@ -37,10 +50,15 @@ def health():
 def predict_http(request: HttpCaptionInput):
     try:
         image = base64.b64decode(request.image_base64, validate=True)
-        value = CaptionInput(image=image, max_new_tokens=request.max_new_tokens)
-    except (binascii.Error, ValidationError) as error:
+    except binascii.Error as error:
+        log.warning("http bad base64")
         raise HTTPException(status_code=422, detail=str(error)) from error
-    return app.state.runner.predict(value, protocol="http")
+    try:
+        value = CaptionInput(image=image, max_new_tokens=request.max_new_tokens)
+    except ValidationError as error:
+        log.warning("http invalid input")
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return run(app.state.runner, value, "http")
 
 
 class Predictor(predict_pb2_grpc.PredictorServicer):
@@ -49,14 +67,15 @@ class Predictor(predict_pb2_grpc.PredictorServicer):
 
     def Predict(self, request, context):
         if not request.HasField("image"):
+            log.warning("grpc no image")
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "image is required")
         tokens = request.max_new_tokens if request.HasField("max_new_tokens") else None
         try:
             value = CaptionInput(image=request.image, max_new_tokens=tokens)
         except ValidationError as error:
+            log.warning("grpc invalid input")
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(error))
-        result = self.runner.predict(value, protocol="grpc")
-        return predict_pb2.PredictionResponse(**result)
+        return predict_pb2.PredictionResponse(**run(self.runner, value, "grpc"))
 
 
 def build_grpc_server(runner):

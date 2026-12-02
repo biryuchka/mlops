@@ -57,6 +57,22 @@ $ bash run_tools.sh python check.py --http http://hw2-http:8000 --grpc hw2-grpc:
 OK: 4 captions × Python/HTTP/gRPC; 6 shared invalid inputs + invalid HTTP base64
 ```
 
+Логи сервисов после `check.py` (по строке на запрос: протокол, `request_id`, лимит токенов, время; на неверный вход — warning):
+
+```
+$ docker logs hw2-http 2>&1 | grep -E "INFO http|WARNING http"
+2026-12-02 18:55:49,911 INFO http request_id=217502e8e0844d168516c8a7dec65570 tokens=None 3316ms
+2026-12-02 18:56:16,447 INFO http request_id=95c4db50c97f4142afbb5628a7f24662 tokens=1 2487ms
+2026-12-02 18:56:19,026 WARNING http invalid input
+2026-12-02 18:56:19,092 WARNING http bad base64
+
+$ docker logs hw2-grpc 2>&1 | grep -E "INFO grpc|WARNING grpc"
+2026-12-02 18:55:53,062 INFO grpc request_id=89b5dfae0d864ce9ba7bb090fb21c991 tokens=None 3132ms
+2026-12-02 18:56:18,984 INFO grpc request_id=e81e353288794cc68b7b65fe578cd1b7 tokens=1 2533ms
+2026-12-02 18:56:18,988 WARNING grpc no image
+2026-12-02 18:56:18,991 WARNING grpc invalid input
+```
+
 Запись в каталог модели:
 
 ```
@@ -99,5 +115,6 @@ FileNotFoundError: Model files missing in /models
 - библиотека `grpcio`: классы генерируются из `.proto` командой `python -m grpc_tools.protoc -Iproto --python_out=. --grpc_python_out=. proto/predict.proto`, в `predict_pb2.py` сообщения, в `predict_pb2_grpc.py` `PredictorStub` для клиента и `PredictorServicer` для сервера, сервер собирается через `grpc.server` с пулом потоков, ошибки отдаются через `context.abort`;
 - разобрала фикс в `/predict`: без `validate=True` и обработки `binascii.Error` битый base64 (например `"abc"`) давал 500 вместо 422, это ловит `test_http_base64_with_bad_padding`;
 - настроила ruff (`[tool.ruff]` в `pyproject.toml`), прогнала `ruff check`, поправила `raise ... from error` в `/predict` и порядок импортов в тестах;
+- добавила короткое логирование запросов и ошибок входа, просмотрела логи обоих контейнеров после `check.py`: по ним видно, что неверные запросы отбиваются до модели, а ответ занимает ~3 с на CPU;
 - запустила pytest, все тесты проходят;
 - перепроверила, что образ собирается, оба контейнера запускаются, и повторила проверки из шага 3.
