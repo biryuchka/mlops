@@ -39,7 +39,7 @@ def predict_http(request: HttpCaptionInput):
         image = base64.b64decode(request.image_base64, validate=True)
         value = CaptionInput(image=image, max_new_tokens=request.max_new_tokens)
     except (binascii.Error, ValidationError) as error:
-        raise HTTPException(status_code=422, detail=str(error))
+        raise HTTPException(status_code=422, detail=str(error)) from error
     return app.state.runner.predict(value, protocol="http")
 
 

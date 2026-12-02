@@ -2,10 +2,9 @@ from io import BytesIO
 
 import pytest
 from fastapi.testclient import TestClient
+from model import CaptionInput
 from PIL import Image
 from pydantic import ValidationError
-
-from model import CaptionInput
 
 
 def png(width, height):

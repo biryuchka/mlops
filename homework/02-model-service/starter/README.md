@@ -37,6 +37,13 @@ $ bash run_tools.sh pytest -q
 28 passed, 1 warning in 11.32s
 ```
 
+Линтер:
+
+```
+$ uvx ruff check .
+All checks passed!
+```
+
 Мои тесты в `tests/test_own.py`:
 
 - `test_image_with_max_pixels_is_accepted` — картинка 1024×1024 (ровно 1 048 576 пикселей) проходит, 1024×1025 нет. Ловит ошибку на границе, например `>=` вместо `>`.
@@ -87,9 +94,10 @@ FileNotFoundError: Model files missing in /models
 
 ## ИИ
 
-Код сгенерировала с помощью Claude, дальше проверяла сама. Сервисы на FastAPI и распределённые микросервисы с Kafka уже писала, с gRPC знакома по распределённым системам на Go, Docker знаю давно. Поэтому новым тут было в основном то, как gRPC устроен в питоне:
+Код сгенерировала с помощью ИИ, дальше проверяла сама. Сервисы на FastAPI и распределённые микросервисы с Kafka уже писала, с gRPC знакома по распределённым системам на Go, Docker знаю давно. Поэтому новым тут было в основном то, как gRPC устроен в питоне:
 
 - библиотека `grpcio`: классы генерируются из `.proto` командой `python -m grpc_tools.protoc -Iproto --python_out=. --grpc_python_out=. proto/predict.proto`, в `predict_pb2.py` сообщения, в `predict_pb2_grpc.py` `PredictorStub` для клиента и `PredictorServicer` для сервера, сервер собирается через `grpc.server` с пулом потоков, ошибки отдаются через `context.abort`;
 - разобрала фикс в `/predict`: без `validate=True` и обработки `binascii.Error` битый base64 (например `"abc"`) давал 500 вместо 422, это ловит `test_http_base64_with_bad_padding`;
+- настроила ruff (`[tool.ruff]` в `pyproject.toml`), прогнала `ruff check`, поправила `raise ... from error` в `/predict` и порядок импортов в тестах;
 - запустила pytest, все тесты проходят;
 - перепроверила, что образ собирается, оба контейнера запускаются, и повторила проверки из шага 3.
